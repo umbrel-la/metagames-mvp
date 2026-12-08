@@ -16,7 +16,7 @@ export async function startScrapeAction(
   if (!secret) {
     return {
       started: false,
-      message: "CRON_SECRET is not configured",
+      message: "Ручное обновление не настроено",
       requestId: Date.now(),
     };
   }
@@ -27,7 +27,7 @@ export async function startScrapeAction(
   if (!host) {
     return {
       started: false,
-      message: "Could not determine the application URL",
+      message: "Не удалось определить адрес приложения",
       requestId: Date.now(),
     };
   }
@@ -43,20 +43,21 @@ export async function startScrapeAction(
     });
     const result = (await response.json()) as {
       started?: boolean;
-      error?: string;
     };
     return {
       started: response.ok && result.started === true,
       message: response.ok
-        ? "Scraper started"
-        : result.error || "Could not start scraper",
+        ? "Обновление запущено"
+        : response.status === 409
+          ? "Обновление уже выполняется"
+          : "Не удалось запустить обновление",
       requestId: Date.now(),
     };
   } catch (error) {
     console.error("Dashboard could not start scraper", error);
     return {
       started: false,
-      message: "Could not start scraper",
+      message: "Не удалось запустить обновление",
       requestId: Date.now(),
     };
   }

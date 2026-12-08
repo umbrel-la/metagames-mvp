@@ -15,19 +15,18 @@ export default async function Home() {
         </Link>
         <div className="header-meta">
           <Link className="back-link" href="/dashboard">
-            Scraper monitor
+            Обновление каталога
           </Link>
           <div className="library-count">
-            <span>{games.length}</span> games indexed
+            Игр в каталоге <span>{new Intl.NumberFormat("ru-RU").format(games.length)}</span>
           </div>
         </div>
       </header>
       <section className="hero">
-        <p className="eyebrow">Curated from Metacritic</p>
-        <h1>Find your next game.</h1>
+        <p className="eyebrow">Каталог Metacritic</p>
+        <h1>Во что поиграть дальше?</h1>
         <p>
-          Fresh releases, platform scores, and review insights—updated every
-          hour.
+          Новые релизы, оценки по платформам и главное из отзывов.
         </p>
       </section>
       <GameBrowser games={games} configured={isDatabaseConfigured()} />

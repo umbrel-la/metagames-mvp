@@ -15,17 +15,17 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "MetaGames — Metacritic game explorer",
+    default: "MetaGames — каталог игр с Metacritic",
     template: "%s · MetaGames",
   },
   description:
-    "Fresh Metacritic games, platform scores, and AI review summaries.",
+    "Новые игры с Metacritic, оценки по платформам и краткие сводки отзывов на русском.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
-      lang="en"
+      lang="ru"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

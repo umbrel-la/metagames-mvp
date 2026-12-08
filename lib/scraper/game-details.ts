@@ -57,6 +57,7 @@ function parseProduct($: CheerioAPI, slug: string) {
         EmptyRef: passthrough,
         EmptyShallowRef: passthrough,
         NuxtError: passthrough,
+        skipHydrate: passthrough,
       }),
       slug,
     );
@@ -261,37 +262,36 @@ export async function scrapeGameDetails(
   const reviewPlatform = [...platforms]
     .filter((platform) => platform.platformSlug)
     .sort((a, b) => (b.metascore ?? -1) - (a.metascore ?? -1))[0];
-  if (reviewPlatform?.platformSlug) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    const criticUrl = new URL(
-      `/game/${slug}/critic-reviews/`,
-      metacriticUrl,
-    );
-    criticUrl.searchParams.set("platform", reviewPlatform.platformSlug);
-    const criticPage = load(await fetchHtml(criticUrl.toString()));
-    reviewPlatform.metascore =
-      parseReviewPageScore(criticPage, "meta") ?? reviewPlatform.metascore;
+  const scoreRequests = platforms.map(async (platform) => {
+    if (!platform.platformSlug) return;
+    const url = new URL(`/game/${slug}/user-reviews/`, metacriticUrl);
+    url.searchParams.set("platform", platform.platformSlug);
+    const page = load(await fetchHtml(url.toString()));
+    platform.userscore = parseReviewPageScore(page, "user") ?? platform.userscore;
+  });
+  const reviewPlatformSlug = reviewPlatform?.platformSlug;
+  if (reviewPlatformSlug) {
+    scoreRequests.push((async () => {
+      const url = new URL(`/game/${slug}/critic-reviews/`, metacriticUrl);
+      url.searchParams.set("platform", reviewPlatformSlug);
+      const page = load(await fetchHtml(url.toString()));
+      reviewPlatform.metascore = parseReviewPageScore(page, "meta") ?? reviewPlatform.metascore;
+    })());
   }
-
-  for (const platform of platforms) {
-    if (!platform.platformSlug) continue;
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    const platformUrl = new URL(
-      `/game/${slug}/user-reviews/`,
-      metacriticUrl,
-    );
-    platformUrl.searchParams.set("platform", platform.platformSlug);
-    const platformHtml = await fetchHtml(platformUrl.toString());
-    const platformPage = load(platformHtml);
-    platform.userscore = parseReviewPageScore(platformPage, "user");
+  const [scores, { criticReviews, userReviews }] = await Promise.all([
+    Promise.allSettled(scoreRequests),
+    collectAllReviews(
+      slug,
+      platforms
+        .map((platform) => platform.platformSlug)
+        .filter((platformSlug): platformSlug is string => Boolean(platformSlug)),
+    ),
+  ]);
+  for (const result of scores) {
+    if (result.status === "rejected") {
+      console.warn(`Could not load a platform score for ${slug}`, result.reason);
+    }
   }
-
-  const { criticReviews, userReviews } = await collectAllReviews(
-    slug,
-    platforms
-      .map((platform) => platform.platformSlug)
-      .filter((platformSlug): platformSlug is string => Boolean(platformSlug)),
-  );
 
   return {
     slug,

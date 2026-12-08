@@ -18,17 +18,31 @@ function sourceLabel(
   source: ScrapeStatusResponse["source"],
   page: number | null,
 ) {
-  if (source === "NEW_RELEASES") return "New Releases";
+  if (source === "NEW_RELEASES") return "Новые релизы";
   if (source === "BROWSE_NEW") {
-    return page === null ? "Browse New" : `Browse New · page ${page}`;
+    return page === null ? "Каталог новинок" : `Каталог новинок · стр. ${page}`;
   }
   return "—";
 }
 
+const statusLabels = {
+  IDLE: "Ожидание",
+  RUNNING: "В процессе",
+  SUCCESS: "Завершено",
+  ERROR: "Ошибка",
+};
+
+const dateTime = new Intl.DateTimeFormat("ru-RU", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Moscow",
+});
+
 function timeLabel(value: string | null) {
   if (!value) return "—";
-  const normalized = value.replace("T", " ").replace(/\.\d+Z?$/, "");
-  return `${normalized.slice(0, 16)} UTC`;
+  const iso = value.replace(" ", "T");
+  const date = new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(date.getTime()) ? "—" : `${dateTime.format(date)} МСК`;
 }
 
 export function DashboardClient({
@@ -48,7 +62,7 @@ export function DashboardClient({
     let controller: AbortController | null = null;
 
     const poll = async () => {
-      controller?.abort();
+      if (controller) return;
       controller = new AbortController();
       try {
         const response = await fetch("/api/status", {
@@ -66,8 +80,10 @@ export function DashboardClient({
           active &&
           !(error instanceof DOMException && error.name === "AbortError")
         ) {
-          setPollError("Status is temporarily unavailable");
+          setPollError("Статус временно недоступен");
         }
+      } finally {
+        controller = null;
       }
     };
 
@@ -98,25 +114,25 @@ export function DashboardClient({
           Meta<span>Games</span>
         </Link>
         <Link className="back-link" href="/">
-          ← Catalog
+          ← Каталог
         </Link>
       </header>
 
       <section className="dashboard-hero">
         <div>
-          <p className="eyebrow">Scraper monitor</p>
+          <p className="eyebrow">Обновление каталога</p>
           <div className="dashboard-title-row">
-            <h1>{running ? status.currentGame || "Preparing run…" : "Pipeline status"}</h1>
+            <h1>{running ? status.currentGame || "Подготовка к обновлению…" : "Статус обновления"}</h1>
             <span className={`status-badge status-${status.status.toLowerCase()}`}>
-              {status.status}
+              {statusLabels[status.status]}
             </span>
           </div>
           <p className="dashboard-subtitle">
             {running
-              ? `${status.processedCount} / ${status.totalCount} processed`
+              ? `Обработано ${status.processedCount} из ${status.totalCount}`
               : status.finishedAt
-                ? `Last run finished ${timeLabel(status.finishedAt)}`
-                : "No scraper runs recorded yet"}
+                ? `Последнее обновление завершилось ${timeLabel(status.finishedAt)}`
+                : "Обновлений пока не было"}
           </p>
         </div>
 
@@ -126,7 +142,7 @@ export function DashboardClient({
             type="submit"
             disabled={running || isPending}
           >
-            {isPending ? "Запускаю…" : running ? "RUNNING" : "RUN NOW"}
+            {isPending ? "Запускаю…" : running ? "Обновляется" : "Обновить сейчас"}
           </button>
         </form>
       </section>
@@ -143,7 +159,7 @@ export function DashboardClient({
 
       <section className="monitor-panel">
         <div className="progress-copy">
-          <span>Progress</span>
+          <span>Ход обновления</span>
           <strong>
             {status.processedCount} / {status.totalCount}
           </strong>
@@ -151,6 +167,7 @@ export function DashboardClient({
         <div
           className="progress-track"
           role="progressbar"
+          aria-label="Ход обновления"
           aria-valuemin={0}
           aria-valuemax={status.totalCount}
           aria-valuenow={status.processedCount}
@@ -159,20 +176,20 @@ export function DashboardClient({
         </div>
 
         <div className="dashboard-stats">
-          <Stat label="Success" value={status.successCount} tone="success" />
-          <Stat label="Failed" value={status.failedCount} tone="failed" />
+          <Stat label="Успешно" value={status.successCount} tone="success" />
+          <Stat label="С ошибкой" value={status.failedCount} tone="failed" />
           <Stat
-            label="Source"
+            label="Источник"
             value={sourceLabel(status.source, status.page)}
           />
-          <Stat label="Page" value={status.page ?? "—"} />
-          <Stat label="Started" value={timeLabel(status.startedAt)} />
-          <Stat label="Finished" value={timeLabel(status.finishedAt)} />
+          <Stat label="Страница" value={status.page ?? "—"} />
+          <Stat label="Запуск" value={timeLabel(status.startedAt)} />
+          <Stat label="Завершение" value={timeLabel(status.finishedAt)} />
         </div>
 
         {status.errorMessage && (
           <div className="last-error">
-            <span>Last error</span>
+            <span>Последняя ошибка</span>
             <p>{status.errorMessage}</p>
           </div>
         )}
@@ -181,18 +198,18 @@ export function DashboardClient({
       {status.history.length > 0 && (
         <section className="run-history">
           <div className="section-heading">
-            <p className="eyebrow">Recent activity</p>
-            <h2>Last five runs</h2>
+            <p className="eyebrow">История обновлений</p>
+            <h2>Последние пять запусков</h2>
           </div>
           <div className="history-table-wrap">
             <table className="history-table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Source</th>
-                  <th>Result</th>
-                  <th>Success</th>
-                  <th>Failed</th>
+                  <th>Дата</th>
+                  <th>Источник</th>
+                  <th>Результат</th>
+                  <th>Успешно</th>
+                  <th>С ошибкой</th>
                 </tr>
               </thead>
               <tbody>
@@ -204,7 +221,7 @@ export function DashboardClient({
                       <span
                         className={`history-result status-${run.status.toLowerCase()}`}
                       >
-                        {run.status}
+                        {statusLabels[run.status]}
                       </span>
                     </td>
                     <td>{run.successCount}</td>

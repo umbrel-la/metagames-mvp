@@ -1,1 +1,10 @@
-{}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "metagames-hourly-refresh": {
+      "schedule": "0 * * * *",
+      "path": "/api/cron/scrape",
+      "requestMethod": "GET"
+    }
+  }
+}

@@ -49,12 +49,12 @@ export async function analyzeGameReviews(
 ): Promise<GameReviewAnalysis> {
   if (
     !process.env.OPENAI_API_KEY ||
-    (criticReviews.length === 0 && userReviews.length === 0)
+    (criticReviews.length < 3 && userReviews.length < 3)
   ) {
     return emptyAnalysis();
   }
 
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const client = new OpenAI({ timeout: 15_000, maxRetries: 0 });
   const response = await client.responses.create({
     model: process.env.OPENAI_MODEL || "gpt-4o-mini",
     input: [

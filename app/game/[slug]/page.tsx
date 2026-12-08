@@ -1,16 +1,19 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { getGameBySlug } from "@/lib/db";
+import { formatUserScore } from "@/lib/localization";
+import { translateDescription } from "@/lib/openai/translation";
 import { getSimilarGames } from "@/lib/similarity";
-
-export const dynamic = "force-dynamic";
 
 export default async function GamePage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  await connection();
   const { slug } = await params;
   const game = await getGameBySlug(slug);
   if (!game) notFound();
@@ -23,7 +26,7 @@ export default async function GamePage({
           Meta<span>Games</span>
         </Link>
         <Link className="back-link" href="/">
-          ← All games
+          ← Все игры
         </Link>
       </header>
 
@@ -33,23 +36,23 @@ export default async function GamePage({
             {game.cover_url ? (
               <Image
                 src={game.cover_url}
-                alt={`${game.title} cover`}
+                alt={`Обложка игры ${game.title}`}
                 fill
                 priority
                 sizes="(max-width: 700px) 70vw, 320px"
               />
             ) : (
-              <span>No cover available</span>
+              <span>Нет обложки</span>
             )}
           </div>
           <div className="detail-intro">
             <p className="eyebrow">
-              {game.developer || "Developer unavailable"}
+              {game.developer || "Разработчик не указан"}
             </p>
             <h1>{game.title}</h1>
-            <p className="description">
-              {game.description || "No description is available yet."}
-            </p>
+            <Suspense fallback={<p className="description">Загружаем описание…</p>}>
+              <GameDescription description={game.description} />
+            </Suspense>
             <div className="detail-actions">
               <a
                 className="primary-link"
@@ -57,11 +60,11 @@ export default async function GamePage({
                 target="_blank"
                 rel="noreferrer"
               >
-                View on Metacritic ↗
+                Открыть на Metacritic ↗
               </a>
               {game.video_url && (
                 <a href={game.video_url} target="_blank" rel="noreferrer">
-                  Watch video ↗
+                  Смотреть видео ↗
                 </a>
               )}
             </div>
@@ -70,8 +73,8 @@ export default async function GamePage({
 
         <section className="detail-section">
           <div className="section-heading">
-            <p className="eyebrow">Scores</p>
-            <h2>Every platform</h2>
+            <p className="eyebrow">Рейтинг</p>
+            <h2>Оценки по платформам</h2>
           </div>
           <div className="platform-scores">
             {game.platforms.length ? (
@@ -80,33 +83,33 @@ export default async function GamePage({
                   <strong>{platform.platform}</strong>
                   <div>
                     <span>
-                      Metascore <b>{platform.metascore ?? "—"}</b>
+                      Критики <b>{platform.metascore ?? "—"}</b>
                     </span>
                     <span>
-                      User score <b>{platform.userscore ?? "—"}</b>
+                      Игроки <b>{formatUserScore(platform.userscore)}</b>
                     </span>
                   </div>
                 </div>
               ))
             ) : (
-              <p>Platform scores are not available yet.</p>
+              <p>Оценок по платформам пока нет.</p>
             )}
           </div>
         </section>
 
         <section className="detail-section">
           <div className="section-heading">
-            <p className="eyebrow">Review intelligence</p>
-            <h2>What reviewers are saying</h2>
+            <p className="eyebrow">Сводка отзывов</p>
+            <h2>Что говорят об игре</h2>
           </div>
           <div className="summary-grid">
             <SummaryCard
-              title="Critics"
+              title="Критики"
               positive={game.critic_summary_positive}
               negative={game.critic_summary_negative}
             />
             <SummaryCard
-              title="Users"
+              title="Игроки"
               positive={game.user_summary_positive}
               negative={game.user_summary_negative}
             />
@@ -119,21 +122,21 @@ export default async function GamePage({
             game.youtube_summary_conclusion) && (
             <section className="detail-section">
               <div className="section-heading">
-                <p className="eyebrow">Popular let&apos;s play</p>
-                <h2>What the creator thinks</h2>
+                <p className="eyebrow">Видео об игре</p>
+                <h2>Мнение автора видео</h2>
               </div>
               <div className="summary-card youtube-card">
                 <div className="youtube-heading">
                   <div>
-                    <h3>{game.youtube_title || "YouTube gameplay"}</h3>
-                    <p>{game.youtube_channel || "YouTube creator"}</p>
+                    <h3>{game.youtube_title || "Геймплей на YouTube"}</h3>
+                    <p>{game.youtube_channel || "Автор на YouTube"}</p>
                   </div>
                   {game.youtube_view_count !== null && (
                     <span>
-                      {new Intl.NumberFormat("en").format(
+                      {new Intl.NumberFormat("ru-RU").format(
                         game.youtube_view_count,
                       )}{" "}
-                      views
+                      просмотров
                     </span>
                   )}
                 </div>
@@ -141,7 +144,7 @@ export default async function GamePage({
                   <YoutubePoint
                     className="positive"
                     symbol="+"
-                    title="What the creator liked"
+                    title="Что понравилось автору"
                     text={game.youtube_summary_positive}
                   />
                 )}
@@ -149,7 +152,7 @@ export default async function GamePage({
                   <YoutubePoint
                     className="negative"
                     symbol="−"
-                    title="What the creator disliked"
+                    title="Что не понравилось автору"
                     text={game.youtube_summary_negative}
                   />
                 )}
@@ -157,7 +160,7 @@ export default async function GamePage({
                   <YoutubePoint
                     className="conclusion"
                     symbol="→"
-                    title="Conclusion"
+                    title="Вывод"
                     text={game.youtube_summary_conclusion}
                   />
                 )}
@@ -167,7 +170,7 @@ export default async function GamePage({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Watch on YouTube →
+                  Смотреть на YouTube →
                 </a>
               </div>
             </section>
@@ -176,8 +179,8 @@ export default async function GamePage({
         {similar.length > 0 && (
           <section className="detail-section">
             <div className="section-heading">
-              <p className="eyebrow">From this library</p>
-              <h2>Similar games</h2>
+              <p className="eyebrow">Из каталога</p>
+              <h2>Похожие игры</h2>
             </div>
             <div className="similar-grid">
               {similar.map((item) => (
@@ -191,11 +194,11 @@ export default async function GamePage({
                         sizes="160px"
                       />
                     ) : (
-                      <span>No cover</span>
+                      <span>Нет обложки</span>
                     )}
                   </div>
                   <strong>{item.title}</strong>
-                  <span>Metascore {item.maxMetascore ?? "—"}</span>
+                  <span>Оценка критиков {item.maxMetascore ?? "—"}</span>
                 </Link>
               ))}
             </div>
@@ -203,6 +206,19 @@ export default async function GamePage({
         )}
       </article>
     </main>
+  );
+}
+
+async function GameDescription({ description }: { description: string | null }) {
+  const original = description?.trim();
+  if (!original) return <p className="description">Описания пока нет.</p>;
+
+  const text = await translateDescription(original);
+  const lang = /\p{Script=Cyrillic}/u.test(text) ? undefined : "en";
+  return (
+    <p className="description" lang={lang}>
+      {text}
+    </p>
   );
 }
 
@@ -243,15 +259,15 @@ function SummaryCard({
       <div className="summary-point positive">
         <span>+</span>
         <div>
-          <strong>What works</strong>
-          <p>{positive || "Not enough reviews for a reliable summary."}</p>
+          <strong>Что хвалят</strong>
+          <p>{positive || "Пока нет данных для сводки."}</p>
         </div>
       </div>
       <div className="summary-point negative">
         <span>−</span>
         <div>
-          <strong>What doesn’t</strong>
-          <p>{negative || "Not enough reviews for a reliable summary."}</p>
+          <strong>Что критикуют</strong>
+          <p>{negative || "Пока нет данных для сводки."}</p>
         </div>
       </div>
     </div>

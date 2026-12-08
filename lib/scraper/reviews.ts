@@ -99,7 +99,9 @@ export async function collectAllReviews(
   platformSlugs: string[],
 ) {
   const uniquePlatforms = [...new Set(platformSlugs.filter(Boolean))];
-  const criticReviews = await collectGroup(slug, uniquePlatforms, "critic");
-  const userReviews = await collectGroup(slug, uniquePlatforms, "user");
+  const [criticReviews, userReviews] = await Promise.all([
+    collectGroup(slug, uniquePlatforms, "critic"),
+    collectGroup(slug, uniquePlatforms, "user"),
+  ]);
   return { criticReviews, userReviews };
 }

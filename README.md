@@ -77,10 +77,10 @@ Playwright не нужен и не установлен.
    `SUPADATA_API_KEY` и `CRON_SECRET` для Production.
 4. Выполните deploy.
 
-Для Vercel Hobby встроенное cron-расписание не настроено. Вызывайте
-`/api/cron/scrape` раз в час из внешнего cron-сервиса, передавая
-`Authorization: Bearer <CRON_SECRET>`. Scraper routes рассчитаны на
-serverless-функции длительностью до 300 секунд.
+Vercel Schedules запускает обновление каталога каждый час через
+`GET /api/cron/scrape`. Vercel передаёт `CRON_SECRET` в заголовке `Authorization`.
+За расписанием и историей запусков можно следить в разделе Schedules проекта.
+Сбор каталога рассчитан на serverless-функции длительностью до 300 секунд.
 
 ## Проверки
 

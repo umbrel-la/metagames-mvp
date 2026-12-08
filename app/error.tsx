@@ -3,10 +3,10 @@
 export default function ErrorPage({ reset }: { reset: () => void }) {
   return (
     <main className="shell error-page">
-      <p className="eyebrow">Something went wrong</p>
-      <h1>We couldn’t load the game library.</h1>
-      <p>Check the database connection and try again.</p>
-      <button onClick={reset}>Try again</button>
+      <p className="eyebrow">Ошибка загрузки</p>
+      <h1>Не удалось загрузить каталог</h1>
+      <p>Попробуйте обновить данные ещё раз.</p>
+      <button onClick={reset}>Попробовать снова</button>
     </main>
   );
 }
