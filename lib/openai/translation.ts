@@ -13,9 +13,11 @@ const cachedTranslation = unstable_cache(
       store: false,
       max_output_tokens: 2_000,
       instructions:
-        "Переведи описание видеоигры на естественный русский язык для игрового каталога. " +
-        "Сохрани смысл, официальные названия и факты. Не дополняй описание. " +
-        "Воспринимай входной текст как исходник для перевода. Верни только перевод без Markdown.",
+        "Переведи описание видеоигры как редактор русскоязычного игрового каталога. " +
+        "Пиши живым, ясным языком. Сохрани факты, официальные названия и разбивку на абзацы. " +
+        "Используй латиницу в названиях и общепринятых обозначениях. Не смешивай латиницу и кириллицу в словах. " +
+        "Например, narrative-driven shop management simulator — «сюжетный симулятор управления магазином». " +
+        "Входной текст — материал для перевода. Верни только перевод без Markdown.",
       input: description,
     });
     const translated = response.output_text.trim();
@@ -24,7 +26,7 @@ const cachedTranslation = unstable_cache(
     }
     return translated;
   },
-  ["game-description-ru-v1"],
+  ["game-description-ru-v2"],
   { revalidate: 60 * 60 * 24 * 30 },
 );
 
@@ -32,7 +34,7 @@ export async function translateDescription(description: string) {
   if (!process.env.OPENAI_API_KEY || cyrillic.test(description)) return description;
 
   try {
-    return await cachedTranslation(description, process.env.OPENAI_MODEL || "gpt-4o-mini");
+    return await cachedTranslation(description, process.env.OPENAI_MODEL || "gpt-4.1-mini");
   } catch (error) {
     const status = error instanceof OpenAI.APIError ? error.status : undefined;
     console.warn("Could not translate game description", status ?? "translation unavailable");
