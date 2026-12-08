@@ -33,14 +33,6 @@ export type GameRecord = {
   critic_summary_negative: string | null;
   user_summary_positive: string | null;
   user_summary_negative: string | null;
-  youtube_url: string | null;
-  youtube_title: string | null;
-  youtube_channel: string | null;
-  youtube_view_count: number | null;
-  youtube_summary_positive: string | null;
-  youtube_summary_negative: string | null;
-  youtube_summary_conclusion: string | null;
-  youtube_analyzed_at: string | null;
   created_at: string;
   updated_at: string;
   platforms: PlatformScore[];

@@ -1,16 +1,13 @@
 import "server-only";
 
-import { SupadataError } from "@supadata/js";
 import {
   createScrapeRun,
   failScrapeRun,
   finishScrapeRun,
-  hasYoutubeAnalysis,
   initializeScrapeProgress,
   isProcessedToday,
   markProcessedToday,
   recordScrapeItemResult,
-  saveYoutubeAnalysis,
   setScrapeCurrentGame,
   type ScrapePlan,
   upsertGame,
@@ -19,7 +16,6 @@ import {
   analyzeGameReviews,
   type GameReviewAnalysis,
 } from "@/lib/openai/summaries";
-import { analyzeYoutubeGameplay } from "@/lib/youtube/analysis";
 import { scrapeGameDetails } from "./game-details";
 import { scrapeBrowseNew, scrapeNewReleases } from "./metacritic";
 
@@ -41,24 +37,6 @@ async function safeAnalysis(
   }
 }
 
-async function safeYoutubeAnalysis(slug: string, title: string) {
-  if (await hasYoutubeAnalysis(slug)) return;
-  try {
-    const result = await analyzeYoutubeGameplay(title);
-    await saveYoutubeAnalysis(slug, result.analysis);
-  } catch (error) {
-    console.error(`YouTube analysis failed for ${title}`, error);
-    if (
-      (error instanceof SupadataError &&
-        (error.error === "limit-exceeded" ||
-          error.error === "upgrade-required")) ||
-      (error instanceof Error && /\b(?:402|429)\b/.test(error.message))
-    ) {
-      return "SUPADATA_QUOTA_EXHAUSTED" as const;
-    }
-  }
-}
-
 export async function reserveScrapeRun() {
   const date = new Date().toISOString().slice(0, 10);
   return createScrapeRun(date);
@@ -69,7 +47,6 @@ export async function runScrape(reservedPlan?: ScrapePlan) {
   const { date } = plan;
   let processed = 0;
   let failed = 0;
-  let skipYoutubeForRun = false;
   const errors: { slug: string; error: string }[] = [];
 
   try {
@@ -102,15 +79,6 @@ export async function runScrape(reservedPlan?: ScrapePlan) {
           userPositive: analysis.users.positive,
           userNegative: analysis.users.negative,
         });
-        if (!skipYoutubeForRun) {
-          const youtubeResult = await safeYoutubeAnalysis(item.slug, game.title);
-          if (youtubeResult === "SUPADATA_QUOTA_EXHAUSTED") {
-            skipYoutubeForRun = true;
-            console.warn(
-              "Supadata quota is exhausted; skipping YouTube analysis for the rest of this run",
-            );
-          }
-        }
         await markProcessedToday(date, item.slug);
         processed += 1;
         await recordScrapeItemResult(plan.runId, true);

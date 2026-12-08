@@ -5,8 +5,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getGameBySlug } from "@/lib/db";
 import { formatUserScore } from "@/lib/localization";
+import { completeReviewOverview, hasReviewSummary } from "@/lib/openai/review-overview";
+import type { GameReviewAnalysis, ReviewSummary } from "@/lib/openai/summaries";
 import { translateDescription } from "@/lib/openai/translation";
 import { getSimilarGames } from "@/lib/similarity";
+import type { GameRecord } from "@/lib/types";
 
 export default async function GamePage({
   params,
@@ -54,13 +57,8 @@ export default async function GamePage({
               <GameDescription description={game.description} />
             </Suspense>
             <div className="detail-actions">
-              <a
-                className="primary-link"
-                href={game.metacritic_url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Открыть на Metacritic ↗
+              <a className="primary-link" href="#reviews">
+                К сводке отзывов ↓
               </a>
               {game.video_url && (
                 <a href={game.video_url} target="_blank" rel="noreferrer">
@@ -83,10 +81,18 @@ export default async function GamePage({
                   <strong>{platform.platform}</strong>
                   <div>
                     <span>
-                      Критики <b>{platform.metascore ?? "—"}</b>
+                      Критики
+                      <b>
+                        {platform.metascore ?? "—"}
+                        {platform.metascore !== null && <small> / 100</small>}
+                      </b>
                     </span>
                     <span>
-                      Игроки <b>{formatUserScore(platform.userscore)}</b>
+                      Игроки
+                      <b>
+                        {formatUserScore(platform.userscore)}
+                        {platform.userscore !== null && <small> / 10</small>}
+                      </b>
                     </span>
                   </div>
                 </div>
@@ -97,84 +103,7 @@ export default async function GamePage({
           </div>
         </section>
 
-        <section className="detail-section">
-          <div className="section-heading">
-            <p className="eyebrow">Сводка отзывов</p>
-            <h2>Что говорят об игре</h2>
-          </div>
-          <div className="summary-grid">
-            <SummaryCard
-              title="Критики"
-              positive={game.critic_summary_positive}
-              negative={game.critic_summary_negative}
-            />
-            <SummaryCard
-              title="Игроки"
-              positive={game.user_summary_positive}
-              negative={game.user_summary_negative}
-            />
-          </div>
-        </section>
-
-        {game.youtube_url &&
-          (game.youtube_summary_positive ||
-            game.youtube_summary_negative ||
-            game.youtube_summary_conclusion) && (
-            <section className="detail-section">
-              <div className="section-heading">
-                <p className="eyebrow">Видео об игре</p>
-                <h2>Мнение автора видео</h2>
-              </div>
-              <div className="summary-card youtube-card">
-                <div className="youtube-heading">
-                  <div>
-                    <h3>{game.youtube_title || "Геймплей на YouTube"}</h3>
-                    <p>{game.youtube_channel || "Автор на YouTube"}</p>
-                  </div>
-                  {game.youtube_view_count !== null && (
-                    <span>
-                      {new Intl.NumberFormat("ru-RU").format(
-                        game.youtube_view_count,
-                      )}{" "}
-                      просмотров
-                    </span>
-                  )}
-                </div>
-                {game.youtube_summary_positive && (
-                  <YoutubePoint
-                    className="positive"
-                    symbol="+"
-                    title="Что понравилось автору"
-                    text={game.youtube_summary_positive}
-                  />
-                )}
-                {game.youtube_summary_negative && (
-                  <YoutubePoint
-                    className="negative"
-                    symbol="−"
-                    title="Что не понравилось автору"
-                    text={game.youtube_summary_negative}
-                  />
-                )}
-                {game.youtube_summary_conclusion && (
-                  <YoutubePoint
-                    className="conclusion"
-                    symbol="→"
-                    title="Вывод"
-                    text={game.youtube_summary_conclusion}
-                  />
-                )}
-                <a
-                  className="primary-link youtube-link"
-                  href={game.youtube_url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Смотреть на YouTube →
-                </a>
-              </div>
-            </section>
-          )}
+        <GameReviewSection game={game} />
 
         {similar.length > 0 && (
           <section className="detail-section">
@@ -222,53 +151,93 @@ async function GameDescription({ description }: { description: string | null }) 
   );
 }
 
-function YoutubePoint({
-  className,
-  symbol,
-  title,
-  text,
-}: {
-  className: string;
-  symbol: string;
-  title: string;
-  text: string;
-}) {
+function GameReviewSection({ game }: { game: GameRecord }) {
+  const saved = {
+    critics: {
+      positive: game.critic_summary_positive,
+      negative: game.critic_summary_negative,
+    },
+    users: {
+      positive: game.user_summary_positive,
+      negative: game.user_summary_negative,
+    },
+  };
+  const platforms = {
+    critics: game.platforms.flatMap(({ platformSlug, metascore }) =>
+      platformSlug && metascore !== null ? [platformSlug] : [],
+    ),
+    users: game.platforms.flatMap(({ platformSlug, userscore }) =>
+      platformSlug && userscore !== null ? [platformSlug] : [],
+    ),
+  };
+  const canLoadMissing = process.env.OPENAI_API_KEY && (
+    (!hasReviewSummary(saved.critics) && platforms.critics.length > 0) ||
+    (!hasReviewSummary(saved.users) && platforms.users.length > 0)
+  );
+
   return (
-    <div className={`summary-point ${className}`}>
-      <span>{symbol}</span>
-      <div>
-        <strong>{title}</strong>
-        <p>{text}</p>
+    <section className="detail-section" id="reviews" aria-labelledby="reviews-heading">
+      <div className="section-heading">
+        <h2 id="reviews-heading">Что говорят об игре</h2>
       </div>
+      {canLoadMissing ? (
+        <Suspense fallback={<ReviewCards analysis={saved} loading />}>
+          <UpdatedReviewCards game={game} saved={saved} platforms={platforms} />
+        </Suspense>
+      ) : (
+        <ReviewCards analysis={saved} />
+      )}
+      <div className="review-source">
+        <span>Сводка составлена по отзывам Metacritic с помощью ИИ.</span>
+        <a href={game.metacritic_url} target="_blank" rel="noreferrer">
+          Открыть страницу на Metacritic ↗
+        </a>
+      </div>
+    </section>
+  );
+}
+
+async function UpdatedReviewCards({ game, saved, platforms }: {
+  game: GameRecord;
+  saved: GameReviewAnalysis;
+  platforms: { critics: string[]; users: string[] };
+}) {
+  const analysis = await completeReviewOverview(game.slug, game.title, saved, platforms);
+  return <ReviewCards analysis={analysis} />;
+}
+
+function ReviewCards({ analysis, loading = false }: { analysis: GameReviewAnalysis; loading?: boolean }) {
+  return (
+    <div className="summary-grid" aria-busy={loading || undefined}>
+      <SummaryCard title="Критики" summary={analysis.critics} loading={loading} />
+      <SummaryCard title="Игроки" summary={analysis.users} loading={loading} />
     </div>
   );
 }
 
-function SummaryCard({
-  title,
-  positive,
-  negative,
-}: {
+function SummaryCard({ title, summary, loading }: {
   title: string;
-  positive: string | null;
-  negative: string | null;
+  summary: ReviewSummary;
+  loading: boolean;
 }) {
   return (
     <div className="summary-card">
       <h3>{title}</h3>
-      <div className="summary-point positive">
-        <span>+</span>
-        <div>
-          <strong>Что хвалят</strong>
-          <p>{positive || "Пока нет данных для сводки."}</p>
-        </div>
-      </div>
-      <div className="summary-point negative">
-        <span>−</span>
-        <div>
-          <strong>Что критикуют</strong>
-          <p>{negative || "Пока нет данных для сводки."}</p>
-        </div>
+      {summary.positive && <ReviewPoint positive text={summary.positive} />}
+      {summary.negative && <ReviewPoint text={summary.negative} />}
+      {!hasReviewSummary(summary) && (
+        <p className="review-empty">{loading ? "Проверяем свежие отзывы…" : "Сводка пока недоступна."}</p>
+      )}
+    </div>
+  );
+}
+function ReviewPoint({ positive = false, text }: { positive?: boolean; text: string }) {
+  return (
+    <div className={`summary-point ${positive ? "positive" : "negative"}`}>
+      <span aria-hidden="true">{positive ? "+" : "−"}</span>
+      <div>
+        <strong>{positive ? "Что хвалят" : "Что критикуют"}</strong>
+        <p>{text}</p>
       </div>
     </div>
   );

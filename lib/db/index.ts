@@ -27,6 +27,10 @@ export function getDb() {
   return client;
 }
 
+const gameColumns = `id, slug, title, cover_url, developer, description, video_url,
+  metacritic_url, genres, critic_summary_positive, critic_summary_negative,
+  user_summary_positive, user_summary_negative, created_at, updated_at`;
+
 const numberOrNull = (value: unknown) =>
   value === null || value === undefined ? null : Number(value);
 
@@ -44,7 +48,7 @@ export async function listGames(): Promise<GameRecord[]> {
 
   const db = getDb();
   const [gamesResult, platformsResult] = await Promise.all([
-    db.execute("SELECT * FROM games ORDER BY updated_at DESC"),
+    db.execute(`SELECT ${gameColumns} FROM games ORDER BY updated_at DESC`),
     db.execute(
       "SELECT game_id, platform, platform_slug, metascore, userscore FROM game_platforms ORDER BY platform",
     ),
@@ -66,7 +70,6 @@ export async function listGames(): Promise<GameRecord[]> {
     return {
       ...(row as unknown as Omit<GameRecord, "platforms" | "maxMetascore">),
       id: Number(row.id),
-      youtube_view_count: numberOrNull(row.youtube_view_count),
       platforms,
       maxMetascore: scores.length ? Math.max(...scores) : null,
     };
@@ -77,7 +80,7 @@ export async function getGameBySlug(slug: string) {
   if (!isDatabaseConfigured()) return null;
   const db = getDb();
   const gameResult = await db.execute({
-    sql: "SELECT * FROM games WHERE slug = ? LIMIT 1",
+    sql: `SELECT ${gameColumns} FROM games WHERE slug = ? LIMIT 1`,
     args: [slug],
   });
   const row = gameResult.rows[0];
@@ -96,7 +99,6 @@ export async function getGameBySlug(slug: string) {
   return {
     ...(row as unknown as Omit<GameRecord, "platforms" | "maxMetascore">),
     id: Number(row.id),
-    youtube_view_count: numberOrNull(row.youtube_view_count),
     platforms,
     maxMetascore: scores.length ? Math.max(...scores) : null,
   } satisfies GameRecord;
@@ -181,55 +183,6 @@ export async function upsertGame(game: ScrapedGame, summaries: Summaries) {
     ],
     "write",
   );
-}
-
-export type YoutubeAnalysisRecord = {
-  url: string;
-  title: string;
-  channel: string;
-  viewCount: number;
-  positive: string | null;
-  negative: string | null;
-  conclusion: string | null;
-};
-
-export async function hasYoutubeAnalysis(slug: string) {
-  const result = await getDb().execute({
-    sql: `SELECT 1 FROM games
-          WHERE slug = ? AND youtube_analyzed_at IS NOT NULL
-          LIMIT 1`,
-    args: [slug],
-  });
-  return result.rows.length > 0;
-}
-
-export async function saveYoutubeAnalysis(
-  slug: string,
-  analysis: YoutubeAnalysisRecord,
-) {
-  await getDb().execute({
-    sql: `UPDATE games SET
-            youtube_url = ?,
-            youtube_title = ?,
-            youtube_channel = ?,
-            youtube_view_count = ?,
-            youtube_summary_positive = ?,
-            youtube_summary_negative = ?,
-            youtube_summary_conclusion = ?,
-            youtube_analyzed_at = CURRENT_TIMESTAMP,
-            updated_at = CURRENT_TIMESTAMP
-          WHERE slug = ?`,
-    args: [
-      analysis.url,
-      analysis.title,
-      analysis.channel,
-      analysis.viewCount,
-      analysis.positive,
-      analysis.negative,
-      analysis.conclusion,
-      slug,
-    ],
-  });
 }
 
 export type ScrapePlan = {

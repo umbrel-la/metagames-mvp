@@ -29,7 +29,7 @@ function firstPageUrl(
   kind: ReviewKind,
 ) {
   const url = new URL(
-    `/reviews/metacritic/${kind}/games/${slug}/platform/${platformSlug}/web`,
+    `/reviews/metacritic/${kind}/games/${encodeURIComponent(slug)}/platform/${encodeURIComponent(platformSlug)}/web`,
     API_ORIGIN,
   );
   url.searchParams.set("offset", "0");
@@ -42,14 +42,15 @@ function firstPageUrl(
   return url.toString();
 }
 
-async function fetchReviewPage(url: string): Promise<ReviewPage> {
+async function fetchReviewPage(url: string, signal?: AbortSignal): Promise<ReviewPage> {
+  const requestTimeout = AbortSignal.timeout(20_000);
   const response = await fetch(url, {
     headers: {
       "User-Agent": USER_AGENT,
       Accept: "application/json",
     },
     cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
+    signal: signal ? AbortSignal.any([signal, requestTimeout]) : requestTimeout,
   });
   if (!response.ok) {
     throw new Error(`Metacritic reviews API returned HTTP ${response.status}`);
@@ -57,31 +58,35 @@ async function fetchReviewPage(url: string): Promise<ReviewPage> {
   return response.json() as Promise<ReviewPage>;
 }
 
-async function collectGroup(
+export async function collectReviews(
   slug: string,
   platformSlugs: string[],
   kind: ReviewKind,
+  signal?: AbortSignal,
 ) {
   const reviews = new Map<string, string>();
 
-  for (const platformSlug of platformSlugs) {
+  for (const platformSlug of new Set(platformSlugs.filter(Boolean))) {
     let nextUrl: string | null = firstPageUrl(slug, platformSlug, kind);
     const visited = new Set<string>();
 
     while (nextUrl && !visited.has(nextUrl)) {
       visited.add(nextUrl);
       try {
-        const page = await fetchReviewPage(nextUrl);
+        const page = await fetchReviewPage(nextUrl, signal);
         for (const item of page.data?.items ?? []) {
           const quote = item.quote?.replace(/\s+/g, " ").trim();
           if (!quote || quote.length < 30) continue;
           reviews.set(item.id || quote, quote);
         }
-        nextUrl = page.links?.next?.href || null;
+        const href = page.links?.next?.href;
+        const nextPage: URL | null = href ? new URL(href, nextUrl) : null;
+        nextUrl = nextPage?.origin === API_ORIGIN ? nextPage.href : null;
         if (nextUrl) {
           await new Promise((resolve) => setTimeout(resolve, 250));
         }
       } catch (error) {
+        if (signal) throw error;
         console.warn(
           `Could not collect ${kind} reviews for ${slug}/${platformSlug}`,
           error,
@@ -98,10 +103,9 @@ export async function collectAllReviews(
   slug: string,
   platformSlugs: string[],
 ) {
-  const uniquePlatforms = [...new Set(platformSlugs.filter(Boolean))];
   const [criticReviews, userReviews] = await Promise.all([
-    collectGroup(slug, uniquePlatforms, "critic"),
-    collectGroup(slug, uniquePlatforms, "user"),
+    collectReviews(slug, platformSlugs, "critic"),
+    collectReviews(slug, platformSlugs, "user"),
   ]);
   return { criticReviews, userReviews };
 }
